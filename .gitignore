@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+db.sqlite3
+backend/frontend_dist/
+backend/staticfiles/
+.env
+.DS_Store
+fs-assessment-spotter.pdf
