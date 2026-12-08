@@ -88,6 +88,10 @@ export function MapView({ plan, selectedId, focus, heatSamples, onSelect, onFocu
   const routes = plan?.routes ?? [];
   // Draw the selected route last so it sits on top.
   const ordered = useMemo(() => [...routes].sort((a, b) => Number(a.id === selectedId) - Number(b.id === selectedId)), [routes, selectedId]);
+  // Checkpoint dots use an SVG renderer on purpose. A canvas pane stacked above the route canvas would
+  // receive every mouse event (canvas renderers listen on their own element), making the route lines
+  // un-hoverable and un-clickable; SVG only captures events over the dots themselves.
+  const dotRenderer = useMemo(() => L.svg({ pane: "checkpoints" }), []);
   const focusRoute = routes.find((r) => r.id === focus?.routeId);
   const focusCp = focusRoute?.checkpoints[focus?.index ?? -1];
 
@@ -116,6 +120,7 @@ export function MapView({ plan, selectedId, focus, heatSamples, onSelect, onFocu
               key={`${r.id}-${c.index}`}
               center={[c.lat, c.lng]}
               radius={selected ? 6.5 : 4}
+              renderer={dotRenderer}
               pathOptions={{ color: "#fff", weight: selected ? 2 : 1, fillColor: riskColor(c.risk.level), fillOpacity: selected ? 1 : 0.8 }}
               eventHandlers={{
                 click: () => {
