@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+
 import requests
 from django.conf import settings
 from django.core.cache import cache
 
 from ..errors import UpstreamError
+
+logger = logging.getLogger(__name__)
 
 _session = requests.Session()
 _session.headers["User-Agent"] = settings.HTTP_USER_AGENT
@@ -68,7 +72,8 @@ def search(query: str, limit: int = 5) -> list[dict]:
     if not cache.get(PHOTON_DOWN_KEY):
         try:
             results = _search_photon(query, limit)
-        except (requests.RequestException, ValueError, KeyError):
+        except (requests.RequestException, ValueError, KeyError) as exc:
+            logger.warning("Photon geocoder failed: %s: %s", exc.__class__.__name__, exc)
             cache.set(PHOTON_DOWN_KEY, True, PHOTON_COOLDOWN)
     if results is None:
         if not settings.GEOCODER_FALLBACK_URL:
@@ -76,6 +81,7 @@ def search(query: str, limit: int = 5) -> list[dict]:
         try:
             results = _search_open_meteo(query, limit)
         except (requests.RequestException, ValueError, KeyError) as exc:
+            logger.warning("Fallback geocoder failed: %s: %s", exc.__class__.__name__, exc)
             raise UpstreamError("Place search is temporarily unavailable.") from exc
 
     cache.set(key, results, settings.GEOCODE_CACHE_TTL)
