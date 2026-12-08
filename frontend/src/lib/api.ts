@@ -1,9 +1,13 @@
 import type { HeatmapResponse, PlanRequest, PlanResponse, Place } from "../types";
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+// Empty = same origin (Vite dev proxy, or Django serving the build). Set VITE_API_URL at build time to
+// call an API hosted elsewhere, e.g. https://my-api.up.railway.app
+const API_BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").trim().replace(/\/+$/, "");
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let resp: Response;
   try {
-    resp = await fetch(url, init);
+    resp = await fetch(API_BASE + path, init);
   } catch (err) {
     if ((err as Error).name === "AbortError") throw err;
     throw new Error("Could not reach the server. Check your connection and try again.");

@@ -3,3 +3,4 @@ djangorestframework>=3.16
 requests>=2.32
 gunicorn>=23.0
 whitenoise>=6.9
+django-cors-headers>=4.7

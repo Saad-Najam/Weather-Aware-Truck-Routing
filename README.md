@@ -146,6 +146,27 @@ cd frontend && npm test && npx tsc --noEmit
 
 A `Dockerfile` (Node build → Python + gunicorn) and `render.yaml` are included: push to GitHub, then in Render choose
 **New → Blueprint** and select the repo. It deploys one service serving both API and UI, with `DJANGO_SECRET_KEY` generated.
+### Railway: two services (API + UI) in one project
+
+Both services come from the same GitHub repo; each has its own **Root Directory**.
+
+**1. Backend service**
+1. Railway → **New Project → Deploy from GitHub repo** → pick this repo.
+2. Service **Settings → Root Directory** = `backend` (uses `backend/Dockerfile` + `backend/railway.json`; health check `/api/health/`).
+3. **Variables:** `DJANGO_SECRET_KEY` = long random string, `TRUST_PROXY_SSL` = `1`.
+4. **Settings → Networking → Generate Domain** (`RAILWAY_PUBLIC_DOMAIN` is added to `ALLOWED_HOSTS` automatically). Check `https://<api-domain>/api/health/`.
+
+**2. Frontend service**
+1. In the same project: **New → GitHub Repo** → same repo. **Settings → Root Directory** = `frontend` (uses `frontend/Dockerfile`, nginx).
+2. **Variables:** `VITE_API_URL` = `https://<api-domain>` (no trailing slash). It is baked in at build time, so redeploy after changing it.
+3. **Generate Domain** for this service too.
+
+**3. Connect them:** on the backend service add `CORS_ALLOWED_ORIGINS` = `https://<frontend-domain>` (comma-separate several) and let it redeploy.
+
+Tip: `https://${{Backend.RAILWAY_PUBLIC_DOMAIN}}` style references work in Railway variables, e.g. `VITE_API_URL=https://${{backend.RAILWAY_PUBLIC_DOMAIN}}` (use your service's actual name).
+
+### Single-service deploy (Render, or one Railway service from the repo root)
+
 For any other host: set `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` (and `TRUST_PROXY_SSL=1` behind a TLS proxy) and run the container.
 See `.env.example` for optional settings (e.g. self-hosted `OSRM_BASE_URL`).
 

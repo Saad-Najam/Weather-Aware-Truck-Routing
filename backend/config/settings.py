@@ -18,23 +18,34 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
 if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+if os.environ.get("RAILWAY_PUBLIC_DOMAIN"):  # set automatically by Railway once a domain is generated
+    ALLOWED_HOSTS.append(os.environ["RAILWAY_PUBLIC_DOMAIN"])
+    ALLOWED_HOSTS.append("healthcheck.railway.app")  # Railway's health probe sends this Host header
 
 if env_bool("TRUST_PROXY_SSL"):  # behind a TLS-terminating proxy (Render, Railway, ...)
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.staticfiles",
+    "corsheaders",
     "rest_framework",
     "routeplanner",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",  # must sit above anything that can generate a response
     "django.middleware.gzip.GZipMiddleware",  # before WhiteNoise so static assets are compressed too
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Split deployment (frontend and API as separate Railway services): the browser calls the API cross-origin, so list the
+# frontend's origin(s), comma separated, e.g. CORS_ALLOWED_ORIGINS=https://my-frontend.up.railway.app
+# Not needed when Django serves the built React app itself (same origin).
+CORS_ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
+CORS_URLS_REGEX = r"^/api/.*$"
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
