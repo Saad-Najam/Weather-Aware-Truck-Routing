@@ -40,7 +40,7 @@ backend/routeplanner/
   routes.py      builds 3 distinct routes
   planner.py     orchestration: routes → checkpoints → weather at ETA → risk → ranking; heatmap corridor
   providers/     osrm.py · openmeteo.py · geocode.py   (thin HTTP clients, cached)
-  tests/         44 tests (risk boundaries, ranking, geometry, weather client, API with mocked providers)
+  tests/         48 tests (risk boundaries, ranking, geometry, weather client, API with mocked providers)
 frontend/src/
   components/    TripForm, PlaceInput, MapView, RouteCard, CheckpointTable, HeatmapControls, …
   lib/           api client, RiskHeatLayer (canvas), formatting, colours
@@ -111,7 +111,7 @@ returns what it has and says so, rather than faking a route.
 |---|---|---|
 | POST | `/api/plan/` | `{origin:{lat,lng,label}, destination, departure_time (ISO), load_weight_lb, interval_miles: 10\|25\|50}` → routes, checkpoints, risk, ranking, corridor |
 | POST | `/api/heatmap/` | `{points:[[lat,lng]…≤600], departure_time, load_weight_lb}` → 49-hour risk grid |
-| GET | `/api/geocode/?q=` | place autocomplete (Photon) |
+| GET | `/api/geocode/?q=` | place autocomplete (Photon, falling back to Open-Meteo geocoding) |
 | GET | `/api/health/` | health check |
 
 Errors are `{ "error": "…" }` (upstream problems: 502, no route: 422) or DRF field errors (400). Departure in the past (> 1 h) or beyond ~13 days is rejected.
@@ -138,7 +138,7 @@ One-process production mode: `cd frontend && npm run build` (writes to `backend/
 ### Tests
 
 ```bash
-cd backend && DJANGO_DEBUG=1 python manage.py test       # 44 tests, no network needed
+cd backend && DJANGO_DEBUG=1 python manage.py test       # 48 tests, no network needed
 cd frontend && npm test && npx tsc --noEmit
 ```
 
@@ -172,7 +172,7 @@ See `.env.example` for optional settings (e.g. self-hosted `OSRM_BASE_URL`).
 
 ## Assumptions and limitations
 
-* The public OSRM demo server, Open-Meteo free tier and Photon are best-effort services: fine for a demo, and rate limited. Open-Meteo's free tier counts every location as a call (600/min, 5,000/hour, 10,000/day), so a cold trip uses roughly 150–400 calls (checkpoints + heatmap corridor); repeat plans of the same trip are served from cache, and a second brand-new trip within the same minute can hit the limit (the UI then says to wait a minute). Responses are cached, and the API has a per-IP throttle (`API_RATE_LIMIT`); for production use self-hosted or commercial equivalents (set `OSRM_BASE_URL` / `WEATHER_URL` / `GEOCODER_URL`).
+* The public OSRM demo server, Open-Meteo free tier and Photon are best-effort services: fine for a demo, and rate limited. Open-Meteo's free tier counts every location as a call (600/min, 5,000/hour, 10,000/day), so a cold trip uses roughly 150–400 calls (checkpoints + heatmap corridor); repeat plans of the same trip are served from cache, and a second brand-new trip within the same minute can hit the limit (the UI then says to wait a minute). Responses are cached, and the API has a per-IP throttle (`API_RATE_LIMIT`); for production use self-hosted or commercial equivalents (set `OSRM_BASE_URL` / `WEATHER_URL` / `GEOCODER_URL`). If Photon is slow or unreachable, place search falls back to Open-Meteo's geocoder (place names only, no street addresses) and skips Photon for 5 minutes.
 * Routing uses a *car* profile with a truck speed cap; it does not know about truck restrictions (height, weight, hazmat). A truck-aware engine (e.g. OpenRouteService `driving-hgv`) would be the next step.
 * ETA assumes continuous driving: no breaks / hours-of-service, no traffic.
 * Weather is a point forecast at the checkpoint, treated as representative of its stretch of road; sustained wind speed is used, not gusts.

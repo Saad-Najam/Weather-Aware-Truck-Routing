@@ -21,6 +21,42 @@ def _label(props: dict) -> str:
     return ", ".join(parts)
 
 
+PHOTON_DOWN_KEY = "geocode:photon-down"
+PHOTON_COOLDOWN = 300  # seconds to skip Photon after it fails, so autocomplete doesn't wait on it every keystroke
+
+
+def _search_photon(query: str, limit: int) -> list[dict]:
+    resp = _session.get(
+        settings.GEOCODER_URL,
+        params={"q": query, "limit": limit, "lang": "en"},
+        timeout=settings.GEOCODER_TIMEOUT,
+    )
+    resp.raise_for_status()
+    results = []
+    for f in resp.json().get("features", []):
+        lng, lat = f["geometry"]["coordinates"]
+        label = _label(f.get("properties", {}))
+        if label:
+            results.append({"label": label, "lat": lat, "lng": lng})
+    return results
+
+
+def _search_open_meteo(query: str, limit: int) -> list[dict]:
+    """Open-Meteo's geocoder: keyless and reliable, but matches place names (cities, towns), not street addresses."""
+    resp = _session.get(
+        settings.GEOCODER_FALLBACK_URL,
+        params={"name": query, "count": limit, "language": "en", "format": "json"},
+        timeout=settings.GEOCODER_TIMEOUT,
+    )
+    resp.raise_for_status()
+    results = []
+    for r in resp.json().get("results", []):
+        label = ", ".join(dict.fromkeys(filter(None, [r.get("name"), r.get("admin1"), r.get("country")])))
+        if label:
+            results.append({"label": label, "lat": r["latitude"], "lng": r["longitude"]})
+    return results
+
+
 def search(query: str, limit: int = 5) -> list[dict]:
     query = " ".join(query.split())
     key = f"geocode:{query.lower()}:{limit}"
@@ -28,22 +64,19 @@ def search(query: str, limit: int = 5) -> list[dict]:
     if cached is not None:
         return cached
 
-    try:
-        resp = _session.get(
-            settings.GEOCODER_URL,
-            params={"q": query, "limit": limit, "lang": "en"},
-            timeout=settings.UPSTREAM_TIMEOUT,
-        )
-        resp.raise_for_status()
-        features = resp.json().get("features", [])
-    except (requests.RequestException, ValueError) as exc:
-        raise UpstreamError("Place search is temporarily unavailable.") from exc
+    results = None
+    if not cache.get(PHOTON_DOWN_KEY):
+        try:
+            results = _search_photon(query, limit)
+        except (requests.RequestException, ValueError, KeyError):
+            cache.set(PHOTON_DOWN_KEY, True, PHOTON_COOLDOWN)
+    if results is None:
+        if not settings.GEOCODER_FALLBACK_URL:
+            raise UpstreamError("Place search is temporarily unavailable.")
+        try:
+            results = _search_open_meteo(query, limit)
+        except (requests.RequestException, ValueError, KeyError) as exc:
+            raise UpstreamError("Place search is temporarily unavailable.") from exc
 
-    results = []
-    for f in features:
-        lng, lat = f["geometry"]["coordinates"]
-        label = _label(f.get("properties", {}))
-        if label:
-            results.append({"label": label, "lat": lat, "lng": lng})
     cache.set(key, results, settings.GEOCODE_CACHE_TTL)
     return results

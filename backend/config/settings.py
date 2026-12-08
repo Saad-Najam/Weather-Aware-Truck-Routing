@@ -25,6 +25,10 @@ if os.environ.get("RAILWAY_PUBLIC_DOMAIN"):  # set automatically by Railway once
 if env_bool("TRUST_PROXY_SSL"):  # behind a TLS-terminating proxy (Render, Railway, ...)
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# Django's default is "same-origin", which strips the Referer header from cross-origin requests. OpenStreetMap's
+# tile servers reject requests without a Referer ("403 Access blocked"), so the map would render blank tiles.
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
 INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
@@ -78,6 +82,9 @@ WHITENOISE_INDEX_FILE = True
 OSRM_BASE_URL = os.environ.get("OSRM_BASE_URL", "https://router.project-osrm.org").rstrip("/")
 WEATHER_URL = os.environ.get("WEATHER_URL", "https://api.open-meteo.com/v1/forecast")
 GEOCODER_URL = os.environ.get("GEOCODER_URL", "https://photon.komoot.io/api/")
+# Fallback when Photon (a free, best-effort server) is slow or unreachable; set empty to disable.
+GEOCODER_FALLBACK_URL = os.environ.get("GEOCODER_FALLBACK_URL", "https://geocoding-api.open-meteo.com/v1/search")
+GEOCODER_TIMEOUT = float(os.environ.get("GEOCODER_TIMEOUT", "6"))
 HTTP_USER_AGENT = os.environ.get("HTTP_USER_AGENT", "weather-aware-truck-routing/1.0")
 UPSTREAM_TIMEOUT = float(os.environ.get("UPSTREAM_TIMEOUT", "40"))
 WEATHER_CACHE_TTL = int(os.environ.get("WEATHER_CACHE_TTL", "1800"))
