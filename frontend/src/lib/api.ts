@@ -45,8 +45,56 @@ const json = (body: unknown, signal?: AbortSignal): RequestInit => ({
   signal,
 });
 
-export const geocode = (q: string, signal?: AbortSignal) =>
-  request<{ results: Place[] }>(`/api/geocode/?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.results);
+const PHOTON_URL = "https://photon.komoot.io/api/";
+const GEOCODE_API_TIMEOUT_MS = 5000;
+
+/**
+ * Place search through our API. If the server fails, is slow, or finds nothing (its backup geocoder only
+ * knows place names, not street addresses), ask Photon straight from the browser instead.
+ */
+export async function geocode(q: string, signal?: AbortSignal): Promise<Place[]> {
+  const ctl = new AbortController();
+  const abort = () => ctl.abort();
+  signal?.addEventListener("abort", abort);
+  if (signal?.aborted) abort();
+  const timer = setTimeout(abort, GEOCODE_API_TIMEOUT_MS);
+  try {
+    const r = await request<{ results: Place[] }>(`/api/geocode/?q=${encodeURIComponent(q)}`, { signal: ctl.signal });
+    if (r.results.length) return r.results;
+    return await searchPhoton(q, signal).catch((err: Error) => {
+      if (err.name === "AbortError") throw err;
+      return []; // the API did answer: "no matches" is not an outage
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err; // the user kept typing; not a failure
+    return searchPhoton(q, signal);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
+interface PhotonFeature {
+  geometry: { coordinates: [number, number] };
+  properties: Partial<Record<"name" | "housenumber" | "street" | "city" | "county" | "state" | "country", string>>;
+}
+
+async function searchPhoton(q: string, signal?: AbortSignal): Promise<Place[]> {
+  const unavailable = "Place search is temporarily unavailable.";
+  const resp = await fetch(`${PHOTON_URL}?q=${encodeURIComponent(q)}&limit=5&lang=en`, { signal }).catch((err: Error) => {
+    if (err.name === "AbortError") throw err;
+    throw new Error(unavailable);
+  });
+  if (!resp.ok) throw new Error(unavailable);
+  const body = (await resp.json()) as { features?: PhotonFeature[] };
+  return (body.features ?? []).flatMap((f) => {
+    const p = f.properties;
+    const street = [p.housenumber, p.street].filter(Boolean).join(" ");
+    const parts = [p.name, street, p.city || p.county, p.state, p.country].filter((x): x is string => !!x);
+    const [lng, lat] = f.geometry.coordinates;
+    return parts.length ? [{ label: [...new Set(parts)].join(", "), lat, lng }] : [];
+  });
+}
 
 export const planTrip = (req: PlanRequest, signal?: AbortSignal) =>
   request<PlanResponse>("/api/plan/", json(req, signal));
