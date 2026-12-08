@@ -46,7 +46,7 @@ const json = (body: unknown, signal?: AbortSignal): RequestInit => ({
 });
 
 const PHOTON_URL = "https://photon.komoot.io/api/";
-const GEOCODE_API_TIMEOUT_MS = 5000;
+const GEOCODE_API_TIMEOUT_MS = 15000; // above the server's own worst case: 6 s per geocoder
 
 /**
  * Place search through our API. If the server fails, is slow, or finds nothing (its backup geocoder only
