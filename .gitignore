@@ -8,3 +8,4 @@ backend/staticfiles/
 .env
 .DS_Store
 fs-assessment-spotter.pdf
+demo/
